@@ -1779,11 +1779,14 @@ function ledgerHtml(date, no, editable){
   const groups = [...groupsOf(cash).values()].sort((a, b) => String(a[0]._ctrl).localeCompare(String(b[0]._ctrl)));
   let i = 0, total = 0, kg = 0;
   const S = {cash: 0, qr: 0, cod: 0, other: 0, nCash: 0, nQR: 0, nHyb: 0, nCOD: 0, nOther: 0};
+  const REP = {};
   const body = groups.map(list => {
     const r0 = list[0], amt = list.reduce((a, r) => a + r._amt, 0), k = list.reduce((a, r) => a + r._kg, 0);
     total += amt; kg += k; i++;
     const sp = splitOf(list);
     S.cash += sp.cash; S.qr += sp.qr; S.cod += sp.cod || 0; S.other += sp.other;
+    const rr = REP[r0.rep || '—'] || (REP[r0.rep || '—'] = {n: 0, cash: 0, qr: 0, cod: 0, other: 0, total: 0});
+    rr.n++; rr.cash += sp.cash; rr.qr += sp.qr; rr.cod += sp.cod || 0; rr.other += sp.other; rr.total += amt;
     if (sp.via === 'Cash') S.nCash++; else if (sp.via === 'QR') S.nQR++; else if (sp.via === 'Cash + QR') S.nHyb++; else if (sp.via === 'COD') S.nCOD++; else S.nOther++;
     const viaTxt = sp.via === 'Cash + QR' ? 'Cash ₱' + money(sp.cash) + ' + QR ₱' + money(sp.qr) : sp.via;
     const docs = [r0.dr ? 'DR ' + r0.dr : '', r0.inhouseDr ? 'IDR ' + r0.inhouseDr : ''].filter(Boolean).join(' / ');
@@ -1817,7 +1820,10 @@ function ledgerHtml(date, no, editable){
       VIA.map(x => '<tr><td>' + VIA_ROW[x.v] + '</td><td class="n">' + x.n + '</td><td class="n">' + money(x.amt) + '</td></tr>').join('') +
       '<tr class="tot"><td>TOTAL CASH SALES</td><td class="n">' + groups.length + '</td><td class="n">' + money(total) + '</td></tr></tbody></table>' +
     '<div class="hint" style="margin-top:4px;color:#555">Paid via cash only: ' + S.nCash + ' · via QR only: ' + S.nQR + ' · Cash + QR (split): ' + S.nHyb + ' · COD: ' + S.nCOD + (S.nHyb ? ' — split transactions appear in both the cash and the QR line' : '') + '</div>' +
-    (byRep ? '<div style="margin-top:8px"><b>Sales by representative:</b> ' + byRep + '</div>' : '') +
+    (Object.keys(REP).length ? (() => { const reps = Object.entries(REP).sort((a, b) => b[1].total - a[1].total), hasCod = reps.some(([, x]) => x.cod), hasOth = reps.some(([, x]) => x.other);
+      return '<table class="brk"><thead><tr><th>Sales by representative</th><th class="n">Transactions</th><th class="n">Cash (₱)</th><th class="n">QR (₱)</th>' + (hasCod ? '<th class="n">COD (₱)</th>' : '') + (hasOth ? '<th class="n">Online/Bank (₱)</th>' : '') + '<th class="n">Total (₱)</th></tr></thead><tbody>' +
+        reps.map(([k, x]) => '<tr><td>' + esc(k) + '</td><td class="n">' + x.n + '</td><td class="n">' + money(x.cash) + '</td><td class="n">' + money(x.qr) + '</td>' + (hasCod ? '<td class="n">' + money(x.cod) + '</td>' : '') + (hasOth ? '<td class="n">' + money(x.other) + '</td>' : '') + '<td class="n"><b>' + money(x.total) + '</b></td></tr>').join('') +
+        '<tr class="tot"><td>TOTAL</td><td class="n">' + groups.length + '</td><td class="n">' + money(S.cash) + '</td><td class="n">' + money(S.qr) + '</td>' + (hasCod ? '<td class="n">' + money(S.cod) + '</td>' : '') + (hasOth ? '<td class="n">' + money(S.other) + '</td>' : '') + '<td class="n">' + money(total) + '</td></tr></tbody></table>'; })() : '') +
     (unpaidG.length ? '<div class="unpaidbox"><b>NOT YET PAID — not counted in this ledger (' + unpaidG.length + '):</b> ' +
       unpaidG.map(l => { const amt = l.reduce((a, r) => a + r._amt, 0); return '<span class="up">' + esc(l[0]._ctrl || '') + ' · ' + esc(l[0].customer) + ' · ₱' + money(amt) +
         (editable ? ' <button class="btn paidbtn" data-lpaid="' + esc(gkOf(l[0])) + '">✔ Mark paid</button>' : '') + '</span>'; }).join('') +
